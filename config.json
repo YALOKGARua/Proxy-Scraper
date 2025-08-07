@@ -1,0 +1,51 @@
+{
+  "scraping": {
+    "timeout": 10,
+    "max_workers": 50,
+    "retry_attempts": 3,
+    "delay_between_requests": 0.1
+  },
+  "validation": {
+    "timeout": 10,
+    "max_workers": 30,
+    "test_url": "http://httpbin.org/ip",
+    "max_proxies_per_type": 1000
+  },
+  "sources": {
+    "http": [
+      "https://free-proxy-list.net/",
+      "https://www.proxy-list.download/api/v1/get?type=http",
+      "https://api.proxyscrape.com/v2/?request=get&protocol=http&timeout=10000&country=all&ssl=all&anonymity=all",
+      "https://raw.githubusercontent.com/TheSpeedX/PROXY-List/master/http.txt",
+      "https://raw.githubusercontent.com/clarketm/proxy-list/master/proxy-list-raw.txt",
+      "https://raw.githubusercontent.com/hookzof/socks5_list/master/proxy.txt",
+      "https://raw.githubusercontent.com/monosans/proxy-list/main/proxies/http.txt"
+    ],
+    "socks5": [
+      "https://raw.githubusercontent.com/TheSpeedX/PROXY-List/master/socks5.txt",
+      "https://raw.githubusercontent.com/hookzof/socks5_list/master/proxy.txt",
+      "https://raw.githubusercontent.com/monosans/proxy-list/main/proxies/socks5.txt",
+      "https://api.proxyscrape.com/v2/?request=get&protocol=socks5&timeout=10000&country=all&ssl=all&anonymity=all"
+    ],
+    "socks4": [
+      "https://raw.githubusercontent.com/TheSpeedX/PROXY-List/master/socks4.txt",
+      "https://raw.githubusercontent.com/monosans/proxy-list/main/proxies/socks4.txt"
+    ],
+    "vpn": [
+      "https://raw.githubusercontent.com/vpn-oss/vpn-ip-addresses/master/vpn-ip-addresses.txt",
+      "https://raw.githubusercontent.com/X4BNet/lists_vpn/main/ipv4.txt"
+    ]
+  },
+  "files": {
+    "proxies_file": "proxies.json",
+    "csv_export_file": "proxies.csv",
+    "log_file": "proxy_scraper.log"
+  },
+  "gui": {
+    "window_width": 800,
+    "window_height": 600,
+    "theme": "default",
+    "auto_save": true,
+    "auto_validate": false
+  }
+}
