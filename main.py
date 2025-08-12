@@ -6,34 +6,72 @@ from config import Config
 import json
 import requests
 import time
+try:
+    import sv_ttk
+    _HAS_SVTTK = True
+except Exception:
+    _HAS_SVTTK = False
 
 class ProxyScraperGUI:
     def __init__(self, root):
         self.root = root
         self.root.title("Proxy Scraper")
-        self.root.geometry("1000x700")
+        self.config = Config()
+        width = int(self.config.get('gui.window_width', 1000))
+        height = int(self.config.get('gui.window_height', 700))
+        self.root.geometry(f"{width}x{height}")
+        self._init_theme()
         
         self.scraper = ProxyScraper()
         self.manager = ProxyManager()
         self.manager.scraper = self.scraper
         
+        self.status_var = tk.StringVar(value="Ready")
+        self.header_stats_var = tk.StringVar(value="")
         self.setup_ui()
         
     def setup_ui(self):
-        notebook = ttk.Notebook(self.root)
-        notebook.pack(fill='both', expand=True, padx=10, pady=10)
+        container = ttk.Frame(self.root)
+        container.pack(fill='both', expand=True)
+
+        header = ttk.Frame(container)
+        header.pack(fill='x', padx=16, pady=(16, 8))
+        title = ttk.Label(header, text="Proxy Scraper", font=('Segoe UI', 18, 'bold'))
+        subtitle = ttk.Label(header, textvariable=self.header_stats_var, font=('Segoe UI', 10))
+        title.pack(anchor='w')
+        subtitle.pack(anchor='w')
+
+        toolbar = ttk.Frame(container)
+        toolbar.pack(fill='x', padx=16, pady=(0, 8))
+        ttk.Button(toolbar, text="Scrape", command=self.scrape_proxies).pack(side='left', padx=(0, 6))
+        ttk.Button(toolbar, text="Validate", command=self.validate_proxies).pack(side='left', padx=6)
+        ttk.Button(toolbar, text="Load", command=self.load_proxies).pack(side='left', padx=6)
+        ttk.Button(toolbar, text="Save", command=self.save_proxies).pack(side='left', padx=6)
+        ttk.Button(toolbar, text="Export CSV", command=self.export_csv).pack(side='left', padx=6)
+        ttk.Button(toolbar, text="Import CSV", command=self.import_csv).pack(side='left', padx=6)
+
+        notebook = ttk.Notebook(container)
+        notebook.pack(fill='both', expand=True, padx=16, pady=8)
         
         self.setup_scraping_tab(notebook)
         self.setup_validation_tab(notebook)
         self.setup_testing_tab(notebook)
         self.setup_stats_tab(notebook)
         self.setup_settings_tab(notebook)
+
+        statusbar = ttk.Frame(container)
+        statusbar.pack(fill='x')
+        ttk.Separator(statusbar, orient='horizontal').pack(fill='x')
+        ttk.Label(statusbar, textvariable=self.status_var, anchor='w').pack(fill='x', padx=16, pady=6)
+
+        self._apply_text_theme()
+        self.refresh_header_stats()
         
     def setup_scraping_tab(self, notebook):
         scraping_frame = ttk.Frame(notebook)
         notebook.add(scraping_frame, text="Scraping")
         
-        ttk.Label(scraping_frame, text="Proxy Scraping", font=('Arial', 14, 'bold')).pack(pady=10)
+        ttk.Label(scraping_frame, text="Proxy Scraping", font=('Segoe UI', 14, 'bold')).pack(pady=10)
         
         sources_frame = ttk.LabelFrame(scraping_frame, text="Proxy Sources")
         sources_frame.pack(fill='x', padx=10, pady=5)
@@ -54,6 +92,7 @@ class ProxyScraperGUI:
         ttk.Button(button_frame, text="Save Proxies", command=self.save_proxies).pack(side='left', padx=5)
         ttk.Button(button_frame, text="Export CSV", command=self.export_csv).pack(side='left', padx=5)
         ttk.Button(button_frame, text="Import CSV", command=self.import_csv).pack(side='left', padx=5)
+        ttk.Button(button_frame, text="Clear Log", command=lambda: self.scraping_log.delete(1.0, tk.END)).pack(side='left', padx=5)
         
         self.scraping_progress = ttk.Progressbar(scraping_frame, mode='determinate')
         self.scraping_progress.pack(fill='x', padx=10, pady=5)
@@ -61,14 +100,18 @@ class ProxyScraperGUI:
         self.scraping_status = ttk.Label(scraping_frame, text="Ready")
         self.scraping_status.pack(pady=5)
         
-        self.scraping_log = scrolledtext.ScrolledText(scraping_frame, height=15)
+        self.scraping_log = scrolledtext.ScrolledText(scraping_frame, height=15, font=('Consolas', 10))
         self.scraping_log.pack(fill='both', expand=True, padx=10, pady=10)
+        
+        if not hasattr(self, 'text_widgets'):
+            self.text_widgets = []
+        self.text_widgets.append(self.scraping_log)
         
     def setup_validation_tab(self, notebook):
         validation_frame = ttk.Frame(notebook)
         notebook.add(validation_frame, text="Validation")
         
-        ttk.Label(validation_frame, text="Proxy Validation", font=('Arial', 14, 'bold')).pack(pady=10)
+        ttk.Label(validation_frame, text="Proxy Validation", font=('Segoe UI', 14, 'bold')).pack(pady=10)
         
         validation_options_frame = ttk.LabelFrame(validation_frame, text="Validation Options")
         validation_options_frame.pack(fill='x', padx=10, pady=5)
@@ -95,14 +138,15 @@ class ProxyScraperGUI:
         self.validation_status = ttk.Label(validation_frame, text="Ready")
         self.validation_status.pack(pady=5)
         
-        self.validation_log = scrolledtext.ScrolledText(validation_frame, height=15)
+        self.validation_log = scrolledtext.ScrolledText(validation_frame, height=15, font=('Consolas', 10))
         self.validation_log.pack(fill='both', expand=True, padx=10, pady=10)
+        self.text_widgets.append(self.validation_log)
         
     def setup_testing_tab(self, notebook):
         testing_frame = ttk.Frame(notebook)
         notebook.add(testing_frame, text="Testing")
         
-        ttk.Label(testing_frame, text="Proxy Testing", font=('Arial', 14, 'bold')).pack(pady=10)
+        ttk.Label(testing_frame, text="Proxy Testing", font=('Segoe UI', 14, 'bold')).pack(pady=10)
         
         test_frame = ttk.Frame(testing_frame)
         test_frame.pack(pady=10)
@@ -116,25 +160,27 @@ class ProxyScraperGUI:
         ttk.Button(test_frame, text="Test SOCKS5", command=lambda: self.test_proxy('socks5')).pack(side='left', padx=5)
         ttk.Button(test_frame, text="Test SOCKS4", command=lambda: self.test_proxy('socks4')).pack(side='left', padx=5)
         
-        self.testing_log = scrolledtext.ScrolledText(testing_frame, height=20)
+        self.testing_log = scrolledtext.ScrolledText(testing_frame, height=20, font=('Consolas', 10))
         self.testing_log.pack(fill='both', expand=True, padx=10, pady=10)
+        self.text_widgets.append(self.testing_log)
         
     def setup_stats_tab(self, notebook):
         stats_frame = ttk.Frame(notebook)
         notebook.add(stats_frame, text="Statistics")
         
-        ttk.Label(stats_frame, text="Proxy Statistics", font=('Arial', 14, 'bold')).pack(pady=10)
+        ttk.Label(stats_frame, text="Proxy Statistics", font=('Segoe UI', 14, 'bold')).pack(pady=10)
         
         ttk.Button(stats_frame, text="Refresh Stats", command=self.show_stats).pack(pady=10)
         
-        self.stats_text = scrolledtext.ScrolledText(stats_frame, height=20)
+        self.stats_text = scrolledtext.ScrolledText(stats_frame, height=20, font=('Consolas', 10))
         self.stats_text.pack(fill='both', expand=True, padx=10, pady=10)
+        self.text_widgets.append(self.stats_text)
         
     def setup_settings_tab(self, notebook):
         settings_frame = ttk.Frame(notebook)
         notebook.add(settings_frame, text="Settings")
         
-        ttk.Label(settings_frame, text="Configuration", font=('Arial', 14, 'bold')).pack(pady=10)
+        ttk.Label(settings_frame, text="Configuration", font=('Segoe UI', 14, 'bold')).pack(pady=10)
         
         settings_notebook = ttk.Notebook(settings_frame)
         settings_notebook.pack(fill='both', expand=True, padx=10, pady=10)
@@ -142,12 +188,13 @@ class ProxyScraperGUI:
         self.setup_scraping_settings(settings_notebook)
         self.setup_validation_settings(settings_notebook)
         self.setup_sources_settings(settings_notebook)
+        self.setup_appearance_settings(settings_notebook)
         
     def setup_scraping_settings(self, notebook):
         scraping_settings = ttk.Frame(notebook)
         notebook.add(scraping_settings, text="Scraping")
         
-        ttk.Label(scraping_settings, text="Scraping Configuration", font=('Arial', 12, 'bold')).pack(pady=10)
+        ttk.Label(scraping_settings, text="Scraping Configuration", font=('Segoe UI', 12, 'bold')).pack(pady=10)
         
         settings_frame = ttk.Frame(scraping_settings)
         settings_frame.pack(pady=10)
@@ -166,7 +213,7 @@ class ProxyScraperGUI:
         validation_settings = ttk.Frame(notebook)
         notebook.add(validation_settings, text="Validation")
         
-        ttk.Label(validation_settings, text="Validation Configuration", font=('Arial', 12, 'bold')).pack(pady=10)
+        ttk.Label(validation_settings, text="Validation Configuration", font=('Segoe UI', 12, 'bold')).pack(pady=10)
         
         settings_frame = ttk.Frame(validation_settings)
         settings_frame.pack(pady=10)
@@ -185,7 +232,7 @@ class ProxyScraperGUI:
         sources_settings = ttk.Frame(notebook)
         notebook.add(sources_settings, text="Sources")
         
-        ttk.Label(sources_settings, text="Proxy Sources", font=('Arial', 12, 'bold')).pack(pady=10)
+        ttk.Label(sources_settings, text="Proxy Sources", font=('Segoe UI', 12, 'bold')).pack(pady=10)
         
         self.sources_text = scrolledtext.ScrolledText(sources_settings, height=20)
         self.sources_text.pack(fill='both', expand=True, padx=10, pady=10)
@@ -235,16 +282,45 @@ class ProxyScraperGUI:
             messagebox.showinfo("Success", "Validation settings saved!")
         except Exception as e:
             messagebox.showerror("Error", f"Failed to save settings: {e}")
+
+    def setup_appearance_settings(self, notebook):
+        appearance = ttk.Frame(notebook)
+        notebook.add(appearance, text="Appearance")
+
+        controls = ttk.Frame(appearance)
+        controls.pack(pady=10)
+
+        ttk.Label(controls, text="Theme:").grid(row=0, column=0, padx=5, pady=5, sticky='w')
+        self.theme_var = tk.StringVar(value=str(self.config.get('gui.theme', 'dark')))
+        theme_combo = ttk.Combobox(controls, textvariable=self.theme_var, values=["dark", "light"], state='readonly', width=10)
+        theme_combo.grid(row=0, column=1, padx=5, pady=5)
+
+        ttk.Label(controls, text="Scaling:").grid(row=1, column=0, padx=5, pady=5, sticky='w')
+        self.scaling_var = tk.StringVar(value=str(self.config.get('gui.scaling', 1.0)))
+        scaling_combo = ttk.Combobox(controls, textvariable=self.scaling_var, values=["0.8", "1.0", "1.2", "1.4"], state='readonly', width=10)
+        scaling_combo.grid(row=1, column=1, padx=5, pady=5)
+
+        ttk.Button(controls, text="Apply", command=self.apply_appearance).grid(row=2, column=0, columnspan=2, pady=10)
+
+    def apply_appearance(self):
+        theme = self.theme_var.get()
+        scaling = float(self.scaling_var.get())
+        self.config.set('gui.theme', theme)
+        self.config.set('gui.scaling', scaling)
+        self._apply_theme(theme, scaling)
+        self._apply_text_theme()
         
     def log_message(self, widget, message):
         widget.insert(tk.END, message + "\n")
         widget.see(tk.END)
         self.root.update()
+        self.status_var.set(message)
         
     def update_progress(self, progress_bar, status_label, value, text):
         progress_bar['value'] = value
         status_label.config(text=text)
         self.root.update()
+        self.status_var.set(text)
         
     def scrape_proxies(self):
         def scrape_thread():
@@ -301,6 +377,7 @@ class ProxyScraperGUI:
                             self.log_message(self.scraping_log, f"  Sample proxies: {', '.join(proxies[:3])}")
                         
                 self.update_progress(self.scraping_progress, self.scraping_status, 100, "Scraping completed!")
+                self.refresh_header_stats()
                         
             except Exception as e:
                 self.log_message(self.scraping_log, f"Error during scraping: {e}")
@@ -313,6 +390,7 @@ class ProxyScraperGUI:
             self.scraper.load_proxies()
             self.log_message(self.scraping_log, "Proxies loaded successfully!")
             self.show_stats()
+            self.refresh_header_stats()
         except Exception as e:
             self.log_message(self.scraping_log, f"Error loading proxies: {e}")
             
@@ -379,6 +457,7 @@ class ProxyScraperGUI:
                 
                 self.log_message(self.validation_log, "\n=== Validation Summary ===")
                 self.show_stats()
+                self.refresh_header_stats()
                             
             except Exception as e:
                 self.log_message(self.validation_log, f"Error during validation: {e}")
@@ -442,6 +521,51 @@ class ProxyScraperGUI:
             self.stats_text.delete(1.0, tk.END)
             self.stats_text.insert(tk.END, f"Error loading statistics: {e}")
             
+    def refresh_header_stats(self):
+        total = sum(len(v) for v in self.scraper.proxies.values())
+        working = sum(len(v) for v in self.scraper.working_proxies.values())
+        self.header_stats_var.set(f"Total: {total}  •  Working: {working}")
+
+    def _init_theme(self):
+        theme = str(self.config.get('gui.theme', 'dark'))
+        if theme not in ('dark', 'light'):
+            theme = 'dark'
+        scaling = float(self.config.get('gui.scaling', 1.0))
+        self._apply_theme(theme, scaling)
+        self._apply_text_theme()
+
+    def _apply_theme(self, theme, scaling):
+        if _HAS_SVTTK:
+            try:
+                if theme not in ("dark", "light"):
+                    theme = "dark"
+                sv_ttk.set_theme(theme)
+                try:
+                    sv_ttk.set_scaling(scaling)
+                except Exception:
+                    pass
+            except Exception:
+                style = ttk.Style()
+                style.theme_use('clam')
+        else:
+            style = ttk.Style()
+            style.theme_use('clam')
+
+    def _apply_text_theme(self):
+        theme = str(self.config.get('gui.theme', 'dark'))
+        if theme not in ('dark', 'light'):
+            theme = 'dark'
+        is_dark = theme == 'dark'
+        bg = '#1e1e1e' if is_dark else '#ffffff'
+        fg = '#e5e5e5' if is_dark else '#1a1a1a'
+        ib = fg
+        sb = '#264f78' if is_dark else '#cce8ff'
+        for w in getattr(self, 'text_widgets', []):
+            try:
+                w.configure(bg=bg, fg=fg, insertbackground=ib, selectbackground=sb)
+            except Exception:
+                pass
+
     def show_proxy_details(self):
         try:
             details_window = tk.Toplevel(self.root)

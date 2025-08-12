@@ -48,9 +48,10 @@ class Config:
                 'log_file': 'proxy_scraper.log'
             },
             'gui': {
-                'window_width': 800,
-                'window_height': 600,
-                'theme': 'default',
+                'window_width': 1000,
+                'window_height': 700,
+                'theme': 'dark',
+                'scaling': 1.0,
                 'auto_save': True,
                 'auto_validate': False
             }
